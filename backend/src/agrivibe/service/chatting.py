@@ -71,12 +71,14 @@ class ChatService:
         )
         if self.observability is not None and trace_id is not None:
             self.observability.record_events(trace_id, events)
+        called = tools_called(current_turn(result["messages"]))
         return ChatResponse(
             message=message,
             user_id=user_id,
             thread_id=thread_id,
             answer=result["messages"][-1].text,
-            tools_called=tools_called(current_turn(result["messages"])),
+            tools_called=called,
+            status="needs_clarification" if "request_clarification" in called else "answered",
             requirements=result.get("requirements"),
             findings=result.get("findings") or {},
             trace_id=trace_id,

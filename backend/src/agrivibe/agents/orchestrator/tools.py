@@ -49,10 +49,22 @@ def save_finding(name: str, finding: Finding, runtime: ToolRuntime) -> Command:
     A tool that updates state returns a Command instead of a string. The Command must
     include the ToolMessage the orchestrator reads as the tool's result.
     """
-    return Command(update={
-        "findings": {name: finding},
-        "messages": [ToolMessage(as_text(finding), tool_call_id=runtime.tool_call_id)],
-    })
+    return Command(
+        update={
+            "findings": {name: finding},
+            "messages": [ToolMessage(as_text(finding), tool_call_id=runtime.tool_call_id)],
+        }
+    )
+
+
+@tool(parse_docstring=True, return_direct=True)
+def request_clarification(question: str) -> str:
+    """Ask the farmer one question to clarify when required information is missing. The orchestrator calls this tool before any specialist runs.
+
+    Args:
+        question: One short follow-up question for the farmer.
+    """
+    return question
 
 
 @tool(parse_docstring=True)
@@ -71,10 +83,12 @@ def save_requirements(
     # Long-term memory: the farmer's field is still known in their next conversation.
     if runtime.store is not None:
         runtime.store.put(("farmers", runtime.context.user_id), "farm", {"field_id": field_id, "crop": crop})
-    return Command(update={
-        "requirements": requirements,
-        "messages": [ToolMessage(f"Saved: {requirements}", tool_call_id=runtime.tool_call_id)],
-    })
+    return Command(
+        update={
+            "requirements": requirements,
+            "messages": [ToolMessage(f"Saved: {requirements}", tool_call_id=runtime.tool_call_id)],
+        }
+    )
 
 
 def make_specialist_tools(
