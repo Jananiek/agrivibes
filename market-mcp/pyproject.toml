@@ -25,3 +25,27 @@ dev = [
     "ruff>=0.17.7",
     "uvicorn>=0.56.0",
 ]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/market_mcp"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+addopts = "-q"
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["B", "E", "F", "I", "RUF", "SIM", "TID", "UP"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+# Import the package by name (from market_mcp.tools import ...), never relative to the file.
+ban-relative-imports = "all"
