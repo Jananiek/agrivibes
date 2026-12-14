@@ -1,0 +1,27 @@
+[project]
+name = "market-mcp"
+version = "0.1.0"
+description = "Rice market price intelligence and guaranteed price data for AgriVibe, served over MCP with FastMCP"
+readme = "README.md"
+authors = [
+    { name = "Jananie Wathsala", email = "jananie.kum@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "fastmcp>=4.1,<4.2",
+    "python-dotenv>=1.2,<2",
+]
+
+[project.scripts]
+market-mcp = "market_mcp.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+    "uvicorn>=0.56.0",
+]
