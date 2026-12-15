@@ -25,7 +25,7 @@ MarketData = dict[tuple[str, int], MarketRow]
 def normalize_variety(variety: str) -> str:
     """Normalize a variety for safe, case-insensitive lookup."""
     normalized = unicodedata.normalize("NFKC", variety)
-    return " ".join(normalized.strip().lower())
+    return " ".join(normalized.split()).lower()
 
 
 def load_market_data(data_file: Path) -> MarketData:
@@ -51,7 +51,8 @@ def load_market_data(data_file: Path) -> MarketData:
 
         for line_number, row in enumerate(reader, start=2):
             try:
-                variety = normalize_variety(row["variety"])
+                raw_variety = row["variety"].strip()
+                normalized_variety = normalize_variety(raw_variety)
                 week = int(row["week"])
                 market_price = int(row["market_price_lkr_per_kg"])
                 guaranteed_price = int(row["guaranteed_price_lkr_per_kg"])
@@ -59,8 +60,8 @@ def load_market_data(data_file: Path) -> MarketData:
             except (KeyError, TypeError, ValueError) as error:
                 raise RuntimeError(f"Invalid market CSV row {line_number}: {data_file}") from error
 
-            rows[(normalize_variety(variety), week)] = {
-                "variety": variety,
+            rows[(normalized_variety, week)] = {
+                "variety": raw_variety,
                 "week": week,
                 "market_price_lkr_per_kg": market_price,
                 "guaranteed_price_lkr_per_kg": guaranteed_price,
