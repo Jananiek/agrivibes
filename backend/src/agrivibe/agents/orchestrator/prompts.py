@@ -22,6 +22,9 @@ For decisions, a field and purpose are required. If the field is missing, ask on
 Do not ask for the purpose in that turn. If the field is known and the purpose is missing, ask only
 for the purpose.
 
+For decisions, a field and purpose are required. "Fertilise", "apply fertiliser", "spray fungicide",
+and "spray for leaf blast" are complete purposes. "Spray" alone is missing a purpose.
+
 A decision containing an exact field ID and a concrete action such as "fertilise", "apply fertiliser",
 "spray fungicide", or "spray for leaf blast" is complete. Call save_requirements and the specialists.
 Never call request_clarification for this complete-decision pattern.
