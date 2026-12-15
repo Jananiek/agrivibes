@@ -139,7 +139,15 @@ def make_specialist_tools(
             )
         except Exception as error:
             logger.exception("%s failed", agent.name)
-            finding = failed(error)
+            if name=="market":
+                finding = Finding(
+                    summary=(
+                        "Market price information is unavailable because the Market MCP service failed."
+                    ),
+                    data={},
+                )
+            else:
+                finding = failed(error)
         return save_finding(name, finding, runtime)
 
     @tool(parse_docstring=True)
@@ -219,21 +227,29 @@ def make_specialist_tools(
             return failed(error)["summary"]
 
     specialist_tools = [ask_weather_agent, ask_farm_context_agent, ask_knowledge_agent, ask_advisory_agent]
-    if market_agent is not None:
 
-        @tool(parse_docstring=True)
-        async def ask_market_agent(task: str, runtime: ToolRuntime[FarmerContext, AgriVibeState]) -> Command:
-            """Ask the Market Agent for rice market prices or guaranteed prices.
+    @tool(parse_docstring=True)
+    async def ask_market_agent(task: str, runtime: ToolRuntime[FarmerContext, AgriVibeState]) -> Command:
+        """Ask the Market Agent for rice market prices or guaranteed prices.
 
-            Use it for questions about a rice variety's market price in a specific week,
-            or its guaranteed price.
+        If Market MCP is unavailable, report that price information is unavailable.
+        Never estimate or invent a price.
 
-            Args:
-                task: What you need, for example "What was the Samba market price in week 20,
-                    and what is its guaranteed price?"
-            """
-            return await run_market_agent(market_agent, "market", task, runtime)
+        Args:
+            task: The market-price question, including the variety and week.
+        """
+        if market_agent is None:
+            finding = Finding(
+                summary=(
+                    "Market price information is unavailable because the "
+                    "Market MCP server is off."
+                ),
+                data={},
+            )
+            return save_finding("market", finding, runtime)
 
-        specialist_tools.append(ask_market_agent)
+        return await run_market_agent(market_agent, "market", task, runtime)
+
+    specialist_tools.append(ask_market_agent)
 
     return specialist_tools
