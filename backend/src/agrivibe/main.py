@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from agrivibe.api import ask, chat, feedback, knowledge
-from agrivibe.core.mcp import load_fieldsat
+from agrivibe.core.mcp import load_fieldsat, load_market_mcp
 from agrivibe.dependencies import build_chat_service, get_settings
 
 # Print our own INFO lines, such as how long each rerank took. Libraries stay at WARNING.
@@ -24,7 +24,17 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     fieldsat = await load_fieldsat(settings.fieldsat_url)
     print("FieldSat tools:", ", ".join(tool.name for tool in fieldsat.tools))
-    app.state.chat_service = build_chat_service(settings, fieldsat)
+
+    try:
+        market = await load_market_mcp(settings.market_mcp_url)
+    except RuntimeError as error:
+          logging.getLogger(__name__).warning("Market MCP unavailable: %s", error, exc_info=True)
+          market = None
+
+    if market is not None:
+        print("Market MCP tools:", ", ".join(tool.name for tool in market.tools))
+
+    app.state.chat_service = build_chat_service(settings, fieldsat, market)
     yield
 
 

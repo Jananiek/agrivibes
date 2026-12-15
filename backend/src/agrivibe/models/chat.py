@@ -48,7 +48,7 @@ class ChatResponse(BaseModel):
         description="What the orchestrator saved about the farmer's need: field_id, crop, problem, timeframe."
     )
     findings: dict[str, Finding] = Field(
-        description="What each specialist reported for this message, by name: weather, farm_context, knowledge."
+        description="What each specialist reported for this message, by name: weather, farm_context, knowledge and market (Empty if the market specialist or its tool failed)."
     )
     trace_id: str | None = Field(
         default=None, description="The Langfuse trace of this turn. Send it to POST /feedback. None without tracing."

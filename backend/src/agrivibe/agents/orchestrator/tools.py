@@ -77,7 +77,13 @@ def save_requirements(
     })
 
 
-def make_specialist_tools(weather_agent, farm_context_agent, knowledge_agent, advisory_agent) -> list[BaseTool]:
+def make_specialist_tools(
+    weather_agent,
+    farm_context_agent,
+    knowledge_agent,
+    advisory_agent,
+    market_agent,
+) -> list[BaseTool]:
     """Wraps each specialist agent as a tool for the orchestrator.
 
     The docstrings below are what the orchestrator reads when it decides whom to call.
@@ -89,9 +95,12 @@ def make_specialist_tools(weather_agent, farm_context_agent, knowledge_agent, ad
         farm_context_agent: Built by build_farm_context_agent.
         knowledge_agent: Built by build_fieldoracle_agent, without a checkpointer.
         advisory_agent: Built by build_advisory_agent.
+        market_agent: Built by build_market_agent, without a checkpointer, or None when
+            the Market MCP server is unavailable.
 
     Returns:
-        ask_weather_agent, ask_farm_context_agent, ask_knowledge_agent and ask_advisory_agent.
+        The four always-available specialist tools, plus ask_market_agent when
+        the Market MCP server is available.
     """
 
     async def ask_fieldsat_agent(agent, name: str, task: str, runtime: ToolRuntime[FarmerContext, AgriVibeState]):
@@ -107,6 +116,27 @@ def make_specialist_tools(weather_agent, farm_context_agent, knowledge_agent, ad
             )
             report = result["structured_response"]  # a FieldReport
             finding = Finding(summary=report.summary, data=report.data or {})
+        except Exception as error:
+            logger.exception("%s failed", agent.name)
+            finding = failed(error)
+        return save_finding(name, finding, runtime)
+
+    async def run_market_agent(
+        agent,
+        name: str,
+        task: str,
+        runtime: ToolRuntime[FarmerContext, AgriVibeState],
+    ):
+        """Runs the Market Agent and saves its answer as a finding."""
+
+        try:
+            result = await agent.ainvoke(
+                {"messages": [{"role": "user", "content": task}]}
+            )
+            finding = Finding(
+                summary=result["messages"][-1].text,
+                data={},
+            )
         except Exception as error:
             logger.exception("%s failed", agent.name)
             finding = failed(error)
@@ -188,4 +218,22 @@ def make_specialist_tools(weather_agent, farm_context_agent, knowledge_agent, ad
             logger.exception("%s failed", advisory_agent.name)
             return failed(error)["summary"]
 
-    return [ask_weather_agent, ask_farm_context_agent, ask_knowledge_agent, ask_advisory_agent]
+    specialist_tools = [ask_weather_agent, ask_farm_context_agent, ask_knowledge_agent, ask_advisory_agent]
+    if market_agent is not None:
+
+        @tool(parse_docstring=True)
+        async def ask_market_agent(task: str, runtime: ToolRuntime[FarmerContext, AgriVibeState]) -> Command:
+            """Ask the Market Agent for rice market prices or guaranteed prices.
+
+            Use it for questions about a rice variety's market price in a specific week,
+            or its guaranteed price.
+
+            Args:
+                task: What you need, for example "What was the Samba market price in week 20,
+                    and what is its guaranteed price?"
+            """
+            return await run_market_agent(market_agent, "market", task, runtime)
+
+        specialist_tools.append(ask_market_agent)
+
+    return specialist_tools

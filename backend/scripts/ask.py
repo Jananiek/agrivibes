@@ -8,13 +8,15 @@ Needs FieldSat (FIELDSAT_URL) and, for the trace link, Langfuse keys in .env.
 import argparse
 import asyncio
 
-from agrivibe.core.mcp import load_fieldsat
+from agrivibe.core.mcp import load_fieldsat, load_market_mcp
 from agrivibe.dependencies import build_chat_service, get_observability, get_settings
 
 
 async def main(question: str, user_id: str) -> None:
     settings = get_settings()
-    service = build_chat_service(settings, await load_fieldsat(settings.fieldsat_url))
+    fieldsat = await load_fieldsat(settings.fieldsat_url)
+    market = await load_market_mcp(settings.market_mcp_url) if settings.market_mcp_url else None
+    service = build_chat_service(settings, fieldsat, market)
     reply = await service.chat(question, user_id)
 
     print(f"guardrails: {'on' if settings.guardrails else 'OFF'}")
