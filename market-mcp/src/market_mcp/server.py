@@ -11,9 +11,16 @@ data_file:Path) -> FastMCP:
 
     mcp=FastMCP(
         name="Market MCP",
-        instructions="Read-only market-price evidence for Sri Lankan rice varieties from a made-up CSV."
-            "Always identify returned prices as made-up data. "
-            "Never invent a price when a requested variety or week is unavailable.",
+        instructions=(
+            "Read-only market-price evidence for Sri Lankan rice varieties from a made-up CSV. "
+            "The demo reference week is week 6. "
+            '"now", "today", "this week", and "current week" mean week 6. '
+            '"last week" and "previous week" mean week 5. '
+            '"next week", "upcoming week", and "following week" mean week 7. '
+            '"two weeks from now", "wait two weeks", and "week after next" mean week 8. '
+            "The CSV contains only weeks 1 through 6. "
+            "Never invent a price when a requested variety or week is unavailable."
+        ),
         version="0.1.0",
         mask_error_details=True,
     )
