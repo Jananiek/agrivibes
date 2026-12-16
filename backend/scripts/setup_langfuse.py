@@ -4,7 +4,7 @@ Run with the same Langfuse settings as the backend:
     uv run python scripts/setup_langfuse.py
 
 Prices checked 2026-11-21 against:
-https://developers.openai.com/api/docs/models/gpt-5.6-luna
+https://developers.openai.com/api/docs/models/gpt-6-luna
 USD per million tokens: input 0.20, cache read 0.02, cache write 0.25,
 output (including reasoning) 1.20. Above 272K input tokens: input x2, output x1.5.
 Existing model definitions are preserved; review rates when changing models.
@@ -20,8 +20,8 @@ def setup(client):
     page = 1
     while True:
         models = client.api.models.list(page=page, limit=100)
-        if any(m.model_name == "gpt-5.6-luna" for m in models.data):
-            print("gpt-5.6-luna already has a model definition; preserved it.")
+        if any(m.model_name == "gpt-6-luna" for m in models.data):
+            print("gpt-6-luna already has a model definition; preserved it.")
             return
         if page >= models.meta.total_pages:
             break
@@ -34,8 +34,8 @@ def setup(client):
         "output_reasoning": 1.20 / 1_000_000,
     }
     client.api.models.create(
-        model_name="gpt-5.6-luna",
-        match_pattern=r"(?i)^(openai:)?gpt-5\.6-luna(-\d{4}-\d{2}-\d{2})?$",
+        model_name="gpt-6-luna",
+        match_pattern=r"(?i)^(openai:)?gpt-6\.luna(-\d{4}-\d{2}-\d{2})?$",
         unit="TOKENS",
         pricing_tiers=[
             PricingTierInput(name="Standard", is_default=True, priority=0, conditions=[], prices=prices),
@@ -48,7 +48,7 @@ def setup(client):
             ),
         ],
     )
-    print("Added gpt-5.6-luna pricing. Costs apply to newly ingested generations.")
+    print("Added gpt-6-luna pricing. Costs apply to newly ingested generations.")
 
 
 if __name__ == "__main__":

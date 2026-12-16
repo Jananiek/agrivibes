@@ -33,12 +33,26 @@ RESULTS = Path(__file__).parent / "results"
 class Runner:
     """Answers and scores golden items, with the agents and judge built once (in the one event loop we use)."""
 
-    def __init__(self, service, judge: Judge, settings, langfuse=None):
-        self.service, self.judge, self.settings, self.langfuse = service, judge, settings, langfuse
+    def __init__(
+        self,
+        service,
+        judge: Judge,
+        settings,
+        langfuse=None,
+        market_offline_service=None,
+    ):
+        self.service = service
+        self.market_offline_service = market_offline_service
+        self.judge, self.settings, self.langfuse = judge, settings, langfuse
 
     async def answer(self, item: Item, tag: str) -> dict:
         """Runs one golden question through AgriVibe. Traced into the current experiment item when on Langfuse."""
-        service = self.service
+        if "market-offline" in item.tags:
+            if self.market_offline_service is None:
+                raise RuntimeError("The item requires a Market-MCP-offline eval service.")
+            service = self.market_offline_service
+        else:
+            service = self.service
         if self.langfuse is not None:
             # A plain handler nests under the experiment item's span. Safe without a lock: chat() reads
             # service.tracer before its first await, so concurrent items can't swap it mid-call.
@@ -157,7 +171,18 @@ async def main(args) -> None:
         items = [i for i in items if "knowledge" not in i.tags]
     langfuse = None if args.no_langfuse else create_langfuse(settings)
     service = await build_service(settings, use_pinecone)
-    runner = Runner(service, Judge(settings.judge_model, settings.openai_api_key.get_secret_value()), settings, langfuse)
+    market_offline_service = (
+        await build_service(settings, use_pinecone, market_available=False)
+        if any("market-offline" in item.tags for item in items)
+        else None
+    )
+    runner = Runner(
+        service,
+        Judge(settings.judge_model, settings.openai_api_key.get_secret_value()),
+        settings,
+        langfuse,
+        market_offline_service,
+    )
     if langfuse is not None:
         upload_golden(langfuse, items)
     label = args.run_name or datetime.now().strftime("%H%M%S")

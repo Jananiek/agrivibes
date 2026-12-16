@@ -1,0 +1,55 @@
+[project]
+name = "market-mcp"
+version = "0.1.0"
+description = "Rice market price intelligence and guaranteed price data for AgriVibe, served over MCP with FastMCP"
+readme = "README.md"
+authors = [
+    { name = "Jananie Wathsala", email = "jananie.kum@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "fastmcp>=4.1,<4.2",
+    "python-dotenv>=1.2,<2",
+    "pydantic-settings>=2.15.0"
+]
+
+[project.scripts]
+market-mcp = "market_mcp.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "mypy>=1.17,<2",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1,<2",
+    "ruff>=0.17.7",
+    "uvicorn>=0.56.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/market_mcp"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+addopts = "-q"
+asyncio_mode = "auto"
+testpaths = ["tests"]
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["B", "E", "F", "I", "RUF", "SIM", "TID", "UP"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+# Import the package by name (from market_mcp.tools import ...), never relative to the file.
+ban-relative-imports = "all"

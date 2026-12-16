@@ -21,13 +21,14 @@ with warnings.catch_warnings():
     from langchain.mcp import MCPAdapter
 
 START_FIELDSAT = "uv run fieldsat --demo --transport http --port 8001"
-
+START_MARKET_MCP= "uv run market-mcp --transport http --port 8002"
 
 @dataclass
-class FieldSat:
-    """What the FieldSat server sent when the app connected."""
+class MCPServer:
+    """What the MCP server sent when the app connected."""
 
-    tools: list[BaseTool]  # one LangChain tool per FieldSat tool, with the server's descriptions
+    server_name:str  # for example "FieldSat"
+    tools: list[BaseTool]  # one LangChain tool per MCP tool, with the server's descriptions
     instructions: str  # the server's own guidance on its tools. Empty if it sent none.
 
     def prompt(self, system_prompt: str) -> str:
@@ -36,13 +37,17 @@ class FieldSat:
             return system_prompt
         return (
             f"{system_prompt}\n\n"
-            "The FieldSat server's instructions for its tools (you may have only some of them):\n"
+            f"The {self.server_name} server's instructions for its tools (you may have only some of them):\n"
             f"{self.instructions}"
         )
 
+# Compatibility aliases for existing type annotations.
+type FieldSat = MCPServer
+type MarketMCP = MCPServer
 
-async def load_fieldsat(url: str | FastMCP) -> FieldSat:
-    """Connects to the FieldSat MCP server and reads its tools and its instructions.
+async def load_mcp(url: str | FastMCP,server_name: str,
+    start_command: str,) -> MCPServer:
+    """Connects to an MCP server and reads its tools and its instructions.
 
     The tools remember where the server is, so they still work after this function
     returns: each call opens a session, runs the tool on the server and closes it.
@@ -63,13 +68,28 @@ async def load_fieldsat(url: str | FastMCP) -> FieldSat:
             tools = await adapter.list_tools()
             # Sent once, when the session starts, so it is read while still connected.
             client = cast(Client, adapter.client)  # one server gives one client, never a ClientGroup
-            return FieldSat(tools=tools, instructions=client.instructions or "")
+            return MCPServer(server_name=server_name, tools=tools, instructions=client.instructions or "")
     except Exception as error:
         raise RuntimeError(
-            f"Could not reach the FieldSat MCP server at {url}. "
-            f"Start it from your Level 6 Lesson 3 repo with: {START_FIELDSAT}"
+            f"Could not reach the {server_name} MCP server at {url}. "
+            f"Start it from your Level 6 Lesson 3 repo with: {start_command}"
         ) from error
 
+async def load_fieldsat(url: str | FastMCP) -> FieldSat:
+    """Load FieldSat through the generic MCP loader."""
+    return await load_mcp(
+        url,
+        server_name="FieldSat",
+        start_command=START_FIELDSAT,
+    )
+
+async def load_market_mcp(url: str | FastMCP) -> MarketMCP:
+    """Load the Market MCP through the generic MCP loader."""
+    return await load_mcp(
+        url,
+        server_name="MarketMCP",
+        start_command=START_MARKET_MCP,
+    )
 
 def pick_tools(tools: list[BaseTool], *names: str) -> list[BaseTool]:
     """Returns the tools with these names, in that order.

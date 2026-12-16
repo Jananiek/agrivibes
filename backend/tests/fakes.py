@@ -1,4 +1,4 @@
-"""Stand-ins for OpenAI, Pinecone and FieldSat, so the tests run offline and for free."""
+"""Stand-ins for OpenAI, Pinecone, FieldSat, and Market MCP for offline tests."""
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
@@ -6,10 +6,11 @@ from langchain_core.embeddings import DeterministicFakeEmbedding
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.tools import ToolException, tool
 from langchain_core.vectorstores import InMemoryVectorStore
 from pydantic import Field
 
-from agrivibe.core.mcp import FieldSat, load_fieldsat
+from agrivibe.core.mcp import FieldSat, MCPServer, load_fieldsat
 
 
 class FakeVectorStore(InMemoryVectorStore):
@@ -163,3 +164,79 @@ def fake_fieldsat() -> FastMCP:
 async def load_fake_fieldsat() -> FieldSat:
     """The fake server's tools and instructions, read by the app's own load_fieldsat."""
     return await load_fieldsat(fake_fieldsat())
+
+
+def fake_market_mcp(
+    calls: list[tuple[str, dict[str, str | int]]] | None = None,
+    fail_search: bool = False,
+) -> MCPServer:
+    """A fixed Market MCP stand-in for offline tests and evals."""
+    recorded_calls = calls if calls is not None else []
+    price_data = {
+        "samba": {
+            "variety": "Samba",
+            "prices": {1: 92, 2: 94, 3: 96, 4: 98, 5: 101, 6: 103},
+            "guaranteed_price": 105,
+        },
+        "nadu": {
+            "variety": "Nadu",
+            "prices": {1: 88, 2: 90, 3: 91, 4: 93, 5: 95, 6: 97},
+            "guaranteed_price": 100,
+        },
+    }
+
+    @tool
+    def search_market_prices_by_variety_and_week(variety: str, week: int) -> dict[str, str | int]:
+        """Search fixture market prices for a rice variety and week."""
+        recorded_calls.append(("search_market_prices_by_variety_and_week", {"variety": variety, "week": week}))
+        if fail_search:
+            raise ToolException("Market MCP service unavailable.")
+        normalized_variety = " ".join(variety.split()).lower()
+        data = price_data.get(normalized_variety)
+        if data is None:
+            return {
+                "variety": variety,
+                "week": week,
+                "status": "unavailable",
+                "reason": f"No market price is listed for {variety} in week {week}.",
+            }
+        if week not in data["prices"]:
+            return {
+                "variety": data["variety"],
+                "week": week,
+                "status": "unavailable",
+                "reason": f"No market price is listed for {data['variety']} in week {week}.",
+            }
+        return {
+            "variety": data["variety"],
+            "week": week,
+            "market_price_lkr_per_kg": data["prices"][week],
+            "guaranteed_price_lkr_per_kg": data["guaranteed_price"],
+            "data_note": "MADE-UP DEMO DATA",
+        }
+
+    @tool
+    def get_guaranteed_price(variety: str) -> list[dict[str, str | int]]:
+        """Get fixture guaranteed prices for a rice variety."""
+        recorded_calls.append(("get_guaranteed_price", {"variety": variety}))
+        data = price_data.get(" ".join(variety.split()).lower())
+        if data is None:
+            raise ToolException(f"No guaranteed price is available for {variety}.")
+        return [
+            {"variety": data["variety"], "guaranteed_price_lkr_per_kg": data["guaranteed_price"]}
+            for _week in data["prices"]
+        ]
+
+    return MCPServer(
+        server_name="Market MCP",
+        tools=[search_market_prices_by_variety_and_week, get_guaranteed_price],
+        instructions=(
+            "The demo reference week is week 6. "
+            '"now", "today", "this week", and "current week" mean week 6. '
+            '"last week" and "previous week" mean week 5. '
+            '"next week", "upcoming week", and "following week" mean week 7. '
+            '"two weeks from now", "wait two weeks", and "week after next" mean week 8. '
+            "The CSV contains only weeks 1 through 6. "
+            "Never invent a price when a requested variety or week is unavailable."
+        ),
+    )

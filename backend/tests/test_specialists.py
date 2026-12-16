@@ -4,6 +4,7 @@ from langchain_core.messages import AIMessage
 
 from agrivibe.agents.farm_context import build_farm_context_agent
 from agrivibe.agents.fieldsat import FieldContext
+from agrivibe.agents.orchestrator.tools import make_specialist_tools
 from agrivibe.agents.weather import build_weather_agent
 from tests.fakes import ScriptedChatModel, load_fake_fieldsat
 
@@ -55,3 +56,15 @@ def test_a_failed_reading_has_no_data():
 
     assert weather.data is None
     assert "unavailable" in weather.summary
+
+
+def test_market_tool_is_available_when_the_market_server_is_off():
+    tools = make_specialist_tools(None, None, None, None, None)
+
+    assert [tool.name for tool in tools] == [
+        "ask_weather_agent",
+        "ask_farm_context_agent",
+        "ask_knowledge_agent",
+        "ask_advisory_agent",
+        "ask_market_agent",
+    ]
