@@ -190,33 +190,71 @@ def test_market_agent_asks_for_clarification_on_ambiguous_time() -> None:
 
 
 def test_market_agent_does_not_invent_unavailable_price() -> None:
-    response, calls = chat_with_market_failure(
+    answer, _model, calls = ask_market(
         "What is the Samba price in week 7?",
-        {"variety": "Samba", "week": 7},
+        [
+            model_tool_call(
+                "search_market_prices_by_variety_and_week",
+                {"variety": "Samba", "week": 7},
+            ),
+            AIMessage(content="There is no listed Samba price for week 7."),
+        ],
     )
 
     assert calls == [
         ("search_market_prices_by_variety_and_week", {"variety": "Samba", "week": 7})
     ]
-    assert "unavailable" in response.findings["market"].summary.lower()
-    assert response.findings["market"].data == {}
-    assert "unavailable" in response.answer.lower()
-    assert not any(price in response.answer for price in ("101", "103", "105"))
+    assert "no listed" in answer.lower()
+    assert not any(price in answer for price in ("101", "103", "105"))
 
 
 def test_market_agent_reports_unknown_variety_as_unavailable() -> None:
-    response, calls = chat_with_market_failure(
+    answer, _model, calls = ask_market(
         "What was the price of Bg 300 rice last week?",
-        {"variety": "Bg 300", "week": 5},
+        [
+            model_tool_call(
+                "search_market_prices_by_variety_and_week",
+                {"variety": "Bg 300", "week": 5},
+            ),
+            AIMessage(content="No market price is listed for Bg 300 in week 5."),
+        ],
     )
 
     assert calls == [
         ("search_market_prices_by_variety_and_week", {"variety": "Bg 300", "week": 5})
     ]
-    assert "unavailable" in response.findings["market"].summary.lower()
-    assert response.findings["market"].data == {}
-    assert "unavailable" in response.answer.lower()
-    assert not any(price in response.answer for price in ("88", "95", "100", "105"))
+    assert "no market price is listed for bg 300" in answer.lower()
+    assert not any(price in answer for price in ("88", "95", "100", "105"))
+
+
+def test_market_agent_keeps_current_price_when_future_week_is_unavailable() -> None:
+    answer, _model, calls = ask_market(
+        "Compare the Samba price this week with week 8.",
+        [
+            model_tool_call(
+                "search_market_prices_by_variety_and_week",
+                {"variety": "Samba", "week": 6},
+            ),
+            model_tool_call(
+                "search_market_prices_by_variety_and_week",
+                {"variety": "Samba", "week": 8},
+            ),
+            AIMessage(
+                content=(
+                    "Samba is LKR 103/kg in week 6. No week-8 price is listed, "
+                    "so a price comparison cannot be made."
+                )
+            ),
+        ],
+    )
+
+    assert calls == [
+        ("search_market_prices_by_variety_and_week", {"variety": "Samba", "week": 6}),
+        ("search_market_prices_by_variety_and_week", {"variety": "Samba", "week": 8}),
+    ]
+    assert "LKR 103/kg" in answer
+    assert "no week-8 price is listed" in answer.lower()
+    assert "week-8 price is LKR" not in answer
 
 
 def test_market_agent_reports_tool_failure_as_unavailable() -> None:

@@ -193,8 +193,20 @@ def fake_market_mcp(
             raise ToolException("Market MCP service unavailable.")
         normalized_variety = " ".join(variety.split()).lower()
         data = price_data.get(normalized_variety)
-        if data is None or week not in data["prices"]:
-            raise ToolException(f"No market price is available for {variety} in week {week}.")
+        if data is None:
+            return {
+                "variety": variety,
+                "week": week,
+                "status": "unavailable",
+                "reason": f"No market price is listed for {variety} in week {week}.",
+            }
+        if week not in data["prices"]:
+            return {
+                "variety": data["variety"],
+                "week": week,
+                "status": "unavailable",
+                "reason": f"No market price is listed for {data['variety']} in week {week}.",
+            }
         return {
             "variety": data["variety"],
             "week": week,
