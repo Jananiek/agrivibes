@@ -59,7 +59,7 @@ def save_finding(name: str, finding: Finding, runtime: ToolRuntime) -> Command:
 
 @tool(parse_docstring=True, return_direct=True)
 def request_clarification(question: str) -> str:
-    """Ask the farmer one question to clarify when required information is missing. The orchestrator calls this tool before any specialist runs.
+    """Ask the farmer one question to clarify when field or purpose/problem is missing. If both field and purpose/problem are missing, it asks about the field first.The orchestrator only calls this tool before any specialist runs when a field or purpose/problem is missing. If those are known, it does not call this tool. The orchestrator does not call this tool more than once per conversation.
 
     Args:
         question: One short follow-up question for the farmer.
@@ -71,7 +71,7 @@ def request_clarification(question: str) -> str:
 def save_requirements(
     field_id: str, crop: str, problem: str, timeframe: str, runtime: ToolRuntime[FarmerContext, AgriVibeState]
 ) -> Command:
-    """Save what the farmer needs. Call it once you know the field, before you ask a specialist about it.
+    """Save what the farmer needs. Call it once you know the field, before you ask a specialist about it. For a decision related question, call it one you know the field and the purpose or problem.
 
     Args:
         field_id: The field's ID, exactly as FieldSat gives it, for example SL-PADDY-MINNERIYA.
