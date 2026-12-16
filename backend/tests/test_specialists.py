@@ -58,7 +58,7 @@ def test_a_failed_reading_has_no_data():
     assert "unavailable" in weather.summary
 
 
-def test_market_tool_is_omitted_without_a_market_agent():
+def test_market_tool_is_available_when_the_market_server_is_off():
     tools = make_specialist_tools(None, None, None, None, None)
 
     assert [tool.name for tool in tools] == [
@@ -66,4 +66,5 @@ def test_market_tool_is_omitted_without_a_market_agent():
         "ask_farm_context_agent",
         "ask_knowledge_agent",
         "ask_advisory_agent",
+        "ask_market_agent",
     ]

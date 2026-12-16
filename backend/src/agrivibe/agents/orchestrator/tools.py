@@ -99,8 +99,8 @@ def make_specialist_tools(
             the Market MCP server is unavailable.
 
     Returns:
-        The four always-available specialist tools, plus ask_market_agent when
-        the Market MCP server is available.
+        The four always-available specialist tools and ask_market_agent, which reports that price information is unavailable when Market MCP is off.
+        The market tool reports that price data is unavailable when Market MCP is off.
     """
 
     async def ask_fieldsat_agent(agent, name: str, task: str, runtime: ToolRuntime[FarmerContext, AgriVibeState]):

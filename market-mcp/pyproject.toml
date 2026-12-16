@@ -22,7 +22,9 @@ build-backend = "hatchling.build"
 
 [dependency-groups]
 dev = [
+    "mypy>=1.17,<2",
     "pytest>=9.2.0",
+    "pytest-asyncio>=1,<2",
     "ruff>=0.17.7",
     "uvicorn>=0.56.0",
 ]
@@ -39,6 +41,7 @@ files = ["src", "tests"]
 addopts = "-q"
 asyncio_mode = "auto"
 testpaths = ["tests"]
+asyncio_default_fixture_loop_scope = "function"
 
 [tool.ruff]
 line-length = 100
