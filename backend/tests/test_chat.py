@@ -1,6 +1,7 @@
 import asyncio
 
-from langchain_core.messages import AIMessage
+from langchain.agents.middleware import ModelRequest
+from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.store.memory import InMemoryStore
 
@@ -8,6 +9,7 @@ from agrivibe.agents.advisory import build_advisory_agent
 from agrivibe.agents.farm_context import build_farm_context_agent
 from agrivibe.agents.fieldoracle import build_fieldoracle_agent
 from agrivibe.agents.orchestrator import build_orchestrator
+from agrivibe.agents.orchestrator.agent import RequestRoute, RequestRouter
 from agrivibe.agents.weather import build_weather_agent
 from agrivibe.core.guardrails import advisory_guardrails, orchestrator_guardrails, specialist_guardrails
 from agrivibe.dependencies import get_chat_service
@@ -24,6 +26,15 @@ def calls(*tool_calls):
     return AIMessage(
         content="",
         tool_calls=[{"name": name, "args": args, "id": f"{name}-{i}"} for i, (name, args) in enumerate(tool_calls)],
+    )
+
+
+async def no_route(model, messages, saved_field_id):
+    return RequestRoute(
+        question_type="knowledge",
+        field_known=False,
+        field_name_given=False,
+        purpose_known=False,
     )
 
 
@@ -50,6 +61,7 @@ def use_orchestrator(vector_store, settings=None, moderate=None, **replies):
         checkpointer=InMemorySaver(),
         store=InMemoryStore(),
         guardrails=orchestrator_guardrails(settings, moderate) if settings else [],
+        route_classifier=no_route,
     )
     service = ChatService(agent)
     app.dependency_overrides[get_chat_service] = lambda: service
@@ -58,6 +70,82 @@ def use_orchestrator(vector_store, settings=None, moderate=None, **replies):
 
 def chat(client, message, user_id="farmer-001", thread_id=None):
     return client.post("/chat", json={"message": message, "user_id": user_id, "thread_id": thread_id}).json()
+
+
+def test_request_router_forces_existing_tools():
+    cases = [
+        (
+            RequestRoute(
+                question_type="decision",
+                field_known=True,
+                field_name_given=False,
+                purpose_known=True,
+            ),
+            "save_requirements",
+            None,
+        ),
+        (
+            RequestRoute(
+                question_type="decision",
+                field_known=False,
+                field_name_given=False,
+                purpose_known=True,
+            ),
+            "request_clarification",
+            "Which field do you mean?",
+        ),
+        (
+            RequestRoute(
+                question_type="decision",
+                field_known=True,
+                field_name_given=False,
+                purpose_known=False,
+            ),
+            "request_clarification",
+            "what the farmer wants to do or spray for",
+        ),
+        (
+            RequestRoute(
+                question_type="decision",
+                field_known=False,
+                field_name_given=True,
+                purpose_known=True,
+            ),
+            "list_fields",
+            "resolve the farmer's field name",
+        ),
+        (
+            RequestRoute(
+                question_type="knowledge",
+                field_known=False,
+                field_name_given=False,
+                purpose_known=False,
+            ),
+            None,
+            None,
+        ),
+    ]
+
+    for route, expected_tool, expected_instruction in cases:
+        request = ModelRequest(
+            model=ScriptedChatModel(replies=[AIMessage(content="unused")]),
+            messages=[HumanMessage(content="test request")],
+        )
+        captured = {}
+
+        async def classify(*args, expected_route=route):
+            return expected_route
+
+        async def handler(routed, captured_tools=captured):
+            captured_tools["tool_choice"] = routed.tool_choice
+            captured_tools["system_prompt"] = routed.system_prompt
+            return AIMessage(content="routed")
+
+        asyncio.run(RequestRouter(classify).awrap_model_call(request, handler))
+
+        assert captured["tool_choice"] == expected_tool
+        if expected_instruction:
+            assert expected_instruction in captured["system_prompt"]
 
 
 FIELD_STATE = {
