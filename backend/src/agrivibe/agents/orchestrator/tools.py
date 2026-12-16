@@ -59,7 +59,11 @@ def save_finding(name: str, finding: Finding, runtime: ToolRuntime) -> Command:
 
 @tool(parse_docstring=True, return_direct=True)
 def request_clarification(question: str) -> str:
-    """Ask the farmer one question to clarify when field or purpose/problem is missing. If both field and purpose/problem are missing, it asks about the field first.The orchestrator only calls this tool before any specialist runs when a field or purpose/problem is missing. If those are known, it does not call this tool. The orchestrator does not call this tool more than once per conversation.
+    """Ask one question when a required field or decision purpose is missing.
+
+    For an unrecognized field, include the available choices from list_fields. For a bare request
+    to spray, ask what the farmer wants to spray for or against; do not assume a target. 
+    If both field and purpose are missing, ask about the field first. Call this before any specialist and stop for the farmer's reply.
 
     Args:
         question: One short follow-up question for the farmer.
