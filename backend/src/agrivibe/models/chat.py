@@ -1,6 +1,6 @@
 """Bodies for POST /chat."""
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -43,6 +43,9 @@ class ChatResponse(BaseModel):
     answer: str
     tools_called: list[str] = Field(
         description="Every tool the orchestrator called for this message, in order. The specialists are the ask_* tools."
+    )
+    status: Literal["answered", "needs_clarification"] = Field(
+        description="Whether the orchestrator answered or asked a clarification question."
     )
     requirements: dict[str, str] | None = Field(
         description="What the orchestrator saved about the farmer's need: field_id, crop, problem, timeframe."

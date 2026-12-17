@@ -9,6 +9,7 @@ from agrivibe.agents.farm_context import build_farm_context_agent
 from agrivibe.agents.fieldoracle import build_fieldoracle_agent
 from agrivibe.agents.market.agent import build_market_agent
 from agrivibe.agents.orchestrator import build_orchestrator
+from agrivibe.agents.orchestrator.agent import RequestRoute
 from agrivibe.agents.weather import build_weather_agent
 from agrivibe.service.chatting import ChatService
 from tests.fakes import FakeVectorStore, ScriptedChatModel, fake_market_mcp, load_fake_fieldsat
@@ -18,6 +19,15 @@ def model_tool_call(name: str, arguments: dict[str, str | int]) -> AIMessage:
     return AIMessage(
         content="",
         tool_calls=[{"name": name, "args": arguments, "id": name}],
+    )
+
+
+async def no_route(model, messages, saved_field_id):
+    return RequestRoute(
+        question_type="knowledge",
+        field_known=False,
+        field_name_given=False,
+        purpose_known=False,
     )
 
 
@@ -66,6 +76,7 @@ def chat_with_market_failure(
         market_agent,
         checkpointer=InMemorySaver(),
         store=InMemoryStore(),
+        route_classifier=no_route,
     )
     response = asyncio.run(
         ChatService(orchestrator).chat(question, user_id="market-test")
@@ -91,6 +102,7 @@ def test_price_question_when_market_mcp_is_off_reports_unavailable() -> None:
         market_agent=None,
         checkpointer=InMemorySaver(),
         store=InMemoryStore(),
+        route_classifier=no_route,
     )
     response = asyncio.run(
         ChatService(orchestrator).chat(
@@ -385,6 +397,7 @@ def test_sell_or_wait_question_uses_market_weather_then_advisory() -> None:
         market_agent,
         checkpointer=InMemorySaver(),
         store=InMemoryStore(),
+        route_classifier=no_route,
     )
 
     response = asyncio.run(

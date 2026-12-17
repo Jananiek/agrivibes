@@ -49,17 +49,33 @@ def save_finding(name: str, finding: Finding, runtime: ToolRuntime) -> Command:
     A tool that updates state returns a Command instead of a string. The Command must
     include the ToolMessage the orchestrator reads as the tool's result.
     """
-    return Command(update={
-        "findings": {name: finding},
-        "messages": [ToolMessage(as_text(finding), tool_call_id=runtime.tool_call_id)],
-    })
+    return Command(
+        update={
+            "findings": {name: finding},
+            "messages": [ToolMessage(as_text(finding), tool_call_id=runtime.tool_call_id)],
+        }
+    )
+
+
+@tool(parse_docstring=True, return_direct=True)
+def request_clarification(question: str) -> str:
+    """Ask one question when a required field or decision purpose is missing.
+
+    For an unrecognized field, include the available choices from list_fields. For a bare request
+    to spray, ask what the farmer wants to spray for or against; do not assume a target. 
+    If both field and purpose are missing, ask about the field first. Call this before any specialist and stop for the farmer's reply.
+
+    Args:
+        question: One short follow-up question for the farmer.
+    """
+    return question
 
 
 @tool(parse_docstring=True)
 def save_requirements(
     field_id: str, crop: str, problem: str, timeframe: str, runtime: ToolRuntime[FarmerContext, AgriVibeState]
 ) -> Command:
-    """Save what the farmer needs. Call it once you know the field, before you ask a specialist about it.
+    """Save what the farmer needs. Call it once you know the field, before you ask a specialist about it. For a decision related question, call it one you know the field and the purpose or problem.
 
     Args:
         field_id: The field's ID, exactly as FieldSat gives it, for example SL-PADDY-MINNERIYA.
@@ -71,10 +87,12 @@ def save_requirements(
     # Long-term memory: the farmer's field is still known in their next conversation.
     if runtime.store is not None:
         runtime.store.put(("farmers", runtime.context.user_id), "farm", {"field_id": field_id, "crop": crop})
-    return Command(update={
-        "requirements": requirements,
-        "messages": [ToolMessage(f"Saved: {requirements}", tool_call_id=runtime.tool_call_id)],
-    })
+    return Command(
+        update={
+            "requirements": requirements,
+            "messages": [ToolMessage(f"Saved: {requirements}", tool_call_id=runtime.tool_call_id)],
+        }
+    )
 
 
 def make_specialist_tools(
