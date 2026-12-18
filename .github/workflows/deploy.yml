@@ -1,0 +1,187 @@
+name: Deploy
+
+# CI proves the change; this workflow ships it. A push to main builds one image, pushes it to ECR
+# and rolls the ECS service onto it. Run it by hand from the Actions tab with "Run workflow".
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-agrivibe
+  cancel-in-progress: false
+
+# Only what the jobs need: read the code, and ask GitHub for an OIDC token to give AWS.
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  ECR_BACKEND_REPOSITORY: agrivibes-backend
+  ECR_FIELDSAT_REPOSITORY: agrivibes-fieldsat
+  ECR_MARKET_REPOSITORY: agrivibes-market-mcp
+  ECR_FRONTEND_REPOSITORY: agrivibes-frontend
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - directory: backend
+            lint_command: uvx ruff check src tests evals scripts
+          - directory: fieldsat
+            lint_command: uvx ruff check src tests
+          - directory: market-mcp
+            lint_command: uvx ruff check src tests
+          - directory: frontend
+            lint_command: uvx ruff check .
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.3
+
+      - name: Install dependencies
+        working-directory: ${{ matrix.directory }}
+        run: uv sync --locked
+
+      - name: Lint
+        working-directory: ${{ matrix.directory }}
+        run: ${{ matrix.lint_command }}
+
+      - name: Test
+        working-directory: ${{ matrix.directory }}
+        run: uv run pytest
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-24.04-arm # ECS runs ARM64 (Graviton); building on an ARM runner avoids emulation
+    environment: course  # the AWS role trusts this environment, not a branch or a person
+
+    env:
+      ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+      BACKEND_TASK_FAMILY: ${{ vars.BACKEND_TASK_FAMILY }}
+      BACKEND_ECS_SERVICE: ${{ vars.BACKEND_ECS_SERVICE }}
+      FRONTEND_TASK_FAMILY: ${{ vars.FRONTEND_TASK_FAMILY }}
+      FRONTEND_ECS_SERVICE: ${{ vars.FRONTEND_ECS_SERVICE }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Log in to AWS with OIDC
+        uses: aws-actions/configure-aws-credentials@v6.3.0
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Log in to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2.1.7
+
+      - uses: docker/setup-buildx-action@v4.4.1
+
+      - name: Build and push backend
+        id: build_backend
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: backend
+          file: backend/Dockerfile
+          platforms: linux/arm64
+          push: true
+          provenance: false
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_BACKEND_REPOSITORY }}:${{ github.sha }}
+
+      - name: Build and push FieldSat
+        id: build_fieldsat
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: fieldsat
+          file: fieldsat/Dockerfile
+          platforms: linux/arm64
+          push: true
+          provenance: false
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_FIELDSAT_REPOSITORY }}:${{ github.sha }}
+
+      - name: Build and push Market MCP
+        id: build_market
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: market-mcp
+          file: market-mcp/Dockerfile
+          platforms: linux/arm64
+          push: true
+          provenance: false
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_MARKET_REPOSITORY }}:${{ github.sha }}
+
+      - name: Build and push frontend
+        id: build_frontend
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: frontend
+          file: frontend/Dockerfile
+          platforms: linux/arm64
+          push: true
+          provenance: false
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_FRONTEND_REPOSITORY }}:${{ github.sha }}
+
+      - name: Download backend task definition
+        run: |
+          aws ecs describe-task-definition \
+            --task-definition "$BACKEND_TASK_FAMILY" \
+            --query taskDefinition > backend-task-definition.json
+
+      - name: Put backend image into task definition
+        id: render_backend
+        uses: aws-actions/amazon-ecs-render-task-definition@v1.9.1
+        with:
+          task-definition: backend-task-definition.json
+          container-name: backend
+          image: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_BACKEND_REPOSITORY }}@${{ steps.build_backend.outputs.digest }}
+
+      - name: Put FieldSat image into task definition
+        id: render_fieldsat
+        uses: aws-actions/amazon-ecs-render-task-definition@v1.9.1
+        with:
+          task-definition: ${{ steps.render_backend.outputs.task-definition }}
+          container-name: fieldsat
+          image: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_FIELDSAT_REPOSITORY }}@${{ steps.build_fieldsat.outputs.digest }}
+
+      - name: Put Market MCP image into task definition
+        id: render_market
+        uses: aws-actions/amazon-ecs-render-task-definition@v1.9.1
+        with:
+          task-definition: ${{ steps.render_fieldsat.outputs.task-definition }}
+          container-name: market-mcp
+          image: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_MARKET_REPOSITORY }}@${{ steps.build_market.outputs.digest }}
+
+      - name: Deploy backend task and service
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2.6.4
+        with:
+          task-definition: ${{ steps.render_market.outputs.task-definition }}
+          cluster: ${{ env.ECS_CLUSTER }}
+          service: ${{ env.BACKEND_ECS_SERVICE }}
+          wait-for-service-stability: true
+
+      - name: Download frontend task definition
+        run: |
+          aws ecs describe-task-definition \
+            --task-definition "$FRONTEND_TASK_FAMILY" \
+            --query taskDefinition > frontend-task-definition.json
+
+      - name: Put frontend image into task definition
+        id: render_frontend
+        uses: aws-actions/amazon-ecs-render-task-definition@v1.9.1
+        with:
+          task-definition: frontend-task-definition.json
+          container-name: frontend
+          image: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_FRONTEND_REPOSITORY }}@${{ steps.build_frontend.outputs.digest }}
+
+      - name: Deploy frontend task and service
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2.6.4
+        with:
+          task-definition: ${{ steps.render_frontend.outputs.task-definition }}
+          cluster: ${{ env.ECS_CLUSTER }}
+          service: ${{ env.FRONTEND_ECS_SERVICE }}
+          wait-for-service-stability: true

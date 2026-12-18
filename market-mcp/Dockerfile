@@ -17,7 +17,8 @@ FROM python:3.12-slim-bookworm@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf22
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 COPY --from=build /app/.venv /app/.venv
 COPY --from=build /app/data /app/data
-ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 HOME=/tmp
+ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 HOME=/tmp \
+    MARKET_DATA_FILE=/app/data/market_prices.csv
 USER app
 EXPOSE 8002
 # market-mcp has no /health route, so the check is "the port accepts connections".
