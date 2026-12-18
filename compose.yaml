@@ -22,6 +22,8 @@ services:
     depends_on:
       fieldsat:
         condition: service_healthy
+      market-mcp:
+        condition: service_healthy
     restart: unless-stopped
 
   frontend:
