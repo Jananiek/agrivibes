@@ -1,7 +1,6 @@
 name: Deploy
 
-# CI proves the change; this workflow ships it. A push to main builds one image, pushes it to ECR
-# and rolls the ECS service onto it. Run it by hand from the Actions tab with "Run workflow".
+# CI proves the change; this workflow ships it. # A push to main builds four images (backend, FieldSat, Market MCP, and frontend), pushes them to ECR, and deploys them to ECS.
 on:
   push:
     branches: [main]
@@ -17,10 +16,8 @@ permissions:
   id-token: write
 
 env:
-  ECR_BACKEND_REPOSITORY: agrivibes-backend
-  ECR_FIELDSAT_REPOSITORY: agrivibes-fieldsat
-  ECR_MARKET_REPOSITORY: agrivibes-market-mcp
-  ECR_FRONTEND_REPOSITORY: agrivibes-frontend
+  ECR_BACKEND_REPOSITORY: agrivibes/backend
+  ECR_FRONTEND_REPOSITORY: agrivibes/frontend
 
 jobs:
   test:
@@ -70,19 +67,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Inspect OIDC claims
-        shell: bash
-        run: |
-          set +x
-          TOKEN=$(curl -sS \
-            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com" \
-            | jq -r '.value')
-
-          PAYLOAD=$(echo "$TOKEN" | cut -d '.' -f 2 | tr '_-' '/+' | base64 -d 2>/dev/null)
-
-          echo "$PAYLOAD" | jq '{iss, aud, sub}'
-
       - name: Log in to AWS with OIDC
         uses: aws-actions/configure-aws-credentials@v6.3.0
         with:
@@ -104,7 +88,7 @@ jobs:
           platforms: linux/arm64
           push: true
           provenance: false
-          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_BACKEND_REPOSITORY }}:${{ github.sha }}
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_BACKEND_REPOSITORY }}:backend-${{ github.sha }}
 
       - name: Build and push FieldSat
         id: build_fieldsat
@@ -115,7 +99,7 @@ jobs:
           platforms: linux/arm64
           push: true
           provenance: false
-          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_FIELDSAT_REPOSITORY }}:${{ github.sha }}
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_BACKEND_REPOSITORY }}:fieldsat-${{ github.sha }}
 
       - name: Build and push Market MCP
         id: build_market
@@ -126,7 +110,7 @@ jobs:
           platforms: linux/arm64
           push: true
           provenance: false
-          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_MARKET_REPOSITORY }}:${{ github.sha }}
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_BACKEND_REPOSITORY }}:market-mcp-${{ github.sha }}
 
       - name: Build and push frontend
         id: build_frontend
@@ -144,6 +128,30 @@ jobs:
           aws ecs describe-task-definition \
             --task-definition "$BACKEND_TASK_FAMILY" \
             --query taskDefinition > backend-task-definition.json
+      
+      - name: Set images in backend task definition
+        id: render_all
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          REPO: ${{ env.ECR_BACKEND_REPOSITORY }}
+          BACKEND_DIGEST: ${{ steps.build_backend.outputs.digest }}
+          FIELDSAT_DIGEST: ${{ steps.build_fieldsat.outputs.digest }}
+          MARKET_DIGEST: ${{ steps.build_market.outputs.digest }}
+        run: |
+          set -euo pipefail
+          test -n "$REGISTRY" && test -n "$REPO" || { echo "registry or repo is empty"; exit 1; }
+          jq --arg b "$REGISTRY/$REPO@$BACKEND_DIGEST" \
+             --arg f "$REGISTRY/$REPO@$FIELDSAT_DIGEST" \
+             --arg m "$REGISTRY/$REPO@$MARKET_DIGEST" '
+            (.containerDefinitions[] | select(.name=="backend")).image = $b |
+            (.containerDefinitions[] | select(.name=="fieldsat")).image = $f |
+            (.containerDefinitions[] | select(.name=="market-mcp")).image = $m
+          ' backend-task-definition.json > rendered-backend.json
+          jq -r '.containerDefinitions[] | "\(.name) \(.image)"' rendered-backend.json
+          if jq -r '.containerDefinitions[].image' rendered-backend.json | grep -q '\.com/@'; then
+            echo "An image reference is missing the repository name"; exit 1
+          fi
+
 
       - name: Put backend image into task definition
         id: render_backend
@@ -159,20 +167,20 @@ jobs:
         with:
           task-definition: ${{ steps.render_backend.outputs.task-definition }}
           container-name: fieldsat
-          image: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_FIELDSAT_REPOSITORY }}@${{ steps.build_fieldsat.outputs.digest }}
+          image: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_BACKEND_REPOSITORY }}@${{ steps.build_fieldsat.outputs.digest }}
 
       - name: Put Market MCP image into task definition
         id: render_market
         uses: aws-actions/amazon-ecs-render-task-definition@v1.9.1
         with:
-          task-definition: ${{ steps.render_fieldsat.outputs.task-definition }}
+          task-definition: ${{ steps.render_backend.outputs.task-definition }}
           container-name: market-mcp
-          image: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_MARKET_REPOSITORY }}@${{ steps.build_market.outputs.digest }}
+          image: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_BACKEND_REPOSITORY }}@${{ steps.build_market.outputs.digest }}
 
       - name: Deploy backend task and service
         uses: aws-actions/amazon-ecs-deploy-task-definition@v2.6.4
         with:
-          task-definition: ${{ steps.render_market.outputs.task-definition }}
+          task-definition: rendered-backend.json
           cluster: ${{ env.ECS_CLUSTER }}
           service: ${{ env.BACKEND_ECS_SERVICE }}
           wait-for-service-stability: true
