@@ -10,7 +10,7 @@ from langgraph.store.base import BaseStore
 from langgraph.types import Checkpointer
 from pydantic import BaseModel
 
-from agrivibe.agents.orchestrator.memory import AgriVibeState, FarmerContext, remember_the_farm
+from agrivibe.agents.orchestrator.memory import AgriVibeState, FarmerContext
 from agrivibe.agents.orchestrator.prompts import SYSTEM_PROMPT
 from agrivibe.agents.orchestrator.tools import make_specialist_tools, request_clarification, save_requirements
 from agrivibe.core.mcp import FieldSat, pick_tools
@@ -77,11 +77,6 @@ class RequestRouter(AgentMiddleware[AgentState[Any], FarmerContext | None, Any])
 
         requirements = request.state.get("requirements") or {}
         saved_field_id = requirements.get("field_id")
-        runtime = request.runtime
-        if not saved_field_id and runtime is not None and runtime.store and runtime.context:
-            saved = runtime.store.get(("farmers", runtime.context.user_id), "farm")
-            if saved is not None:
-                saved_field_id = saved.value.get("field_id")
 
         try:
             route = await self.classifier(request.model, request.messages, saved_field_id)
@@ -145,7 +140,7 @@ def build_orchestrator(
         market_agent: Built by build_market_agent.
         checkpointer: Saves each thread's state (messages, requirements, findings), so the
             farmer can ask follow-up questions.
-        store: Long-term memory shared by every thread. Holds each farmer's saved field.
+        store: Legacy optional argument; intentionally not attached so fields do not cross threads.
         guardrails: Middleware that runs before the rest (Lesson 3): moderation, PII redaction, call limits.
         route_classifier: Optional function to classify the farmer's request and decide what tool to call first.
 
@@ -162,10 +157,9 @@ def build_orchestrator(
         model,
         tools=tools,
         system_prompt=fieldsat.prompt(SYSTEM_PROMPT),
-        middleware=[RequestRouter(route_classifier), *guardrails, remember_the_farm],
+        middleware=[RequestRouter(route_classifier), *guardrails],
         state_schema=AgriVibeState,
         context_schema=FarmerContext,
         checkpointer=checkpointer,
-        store=store,
         name="orchestrator",
     )

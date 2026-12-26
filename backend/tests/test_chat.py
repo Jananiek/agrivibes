@@ -3,7 +3,6 @@ import asyncio
 from langchain.agents.middleware import ModelRequest
 from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.checkpoint.memory import InMemorySaver
-from langgraph.store.memory import InMemoryStore
 
 from agrivibe.agents.advisory import build_advisory_agent
 from agrivibe.agents.farm_context import build_farm_context_agent
@@ -38,7 +37,7 @@ async def no_route(model, messages, saved_field_id):
     )
 
 
-def use_orchestrator(vector_store, settings=None, moderate=None, **replies):
+def use_orchestrator(vector_store, settings=None, moderate=None, route_classifier=no_route, **replies):
     """Builds the real agents, each with a scripted model, and puts them behind POST /chat.
 
     Pass `settings` to add the guardrails those settings ask for (Lesson 3), and `moderate`
@@ -59,9 +58,8 @@ def use_orchestrator(vector_store, settings=None, moderate=None, **replies):
         build_fieldoracle_agent(models["knowledge"], vector_store),
         build_advisory_agent(models["advisory"], advisory_guardrails(settings) if settings else []),
         checkpointer=InMemorySaver(),
-        store=InMemoryStore(),
         guardrails=orchestrator_guardrails(settings, moderate) if settings else [],
-        route_classifier=no_route,
+        route_classifier=route_classifier,
     )
     service = ChatService(agent)
     app.dependency_overrides[get_chat_service] = lambda: service
@@ -480,22 +478,53 @@ def test_a_new_message_clears_findings_but_keeps_requirements(client, vector_sto
     assert second["requirements"] == REQUIREMENTS
 
 
-def test_the_farm_is_remembered_in_a_new_conversation(client, vector_store):
+# Previous behavior asserted that farmer-wide memory carries a field into a new thread.
+# Keep the former test body commented as a record of the behavior being disabled:
+# def test_the_farm_is_remembered_in_a_new_conversation(client, vector_store):
+#     replies = dict(FIELD_STATE)
+#     replies["orchestrator"] = FIELD_STATE["orchestrator"] + [
+#         AIMessage(content="Hello again."),
+#         AIMessage(content="Hello."),
+#     ]
+#     _, models = use_orchestrator(vector_store, **replies)
+#
+#     chat(client, "Is my Minneriya field stressed?", user_id="farmer-001")
+#     chat(client, "Hi", user_id="farmer-001")
+#     chat(client, "Hi", user_id="farmer-002")
+#
+#     same_farmer = models["orchestrator"].received[-2][0].text
+#     other_farmer = models["orchestrator"].received[-1][0].text
+#     assert f"This farmer's saved field is {MINNERIYA} (paddy)" in same_farmer
+#     assert "This farmer's saved field" not in other_farmer
+
+
+def test_new_thread_does_not_reuse_field_but_same_thread_keeps_requirements(client, vector_store):
+    saved_field_ids = []
+
+    async def track_saved_field(model, messages, saved_field_id):
+        saved_field_ids.append(saved_field_id)
+        return await no_route(model, messages, saved_field_id)
+
     replies = dict(FIELD_STATE)
     replies["orchestrator"] = FIELD_STATE["orchestrator"] + [
-        AIMessage(content="Hello again."),
-        AIMessage(content="Hello."),
+        calls(("save_requirements", REQUIREMENTS)),
+        AIMessage(content="The field is saved for this conversation."),
+        calls(("request_clarification", {"question": "Which field do you mean?"})),
+        AIMessage(content="Which field do you mean?"),
     ]
-    _, models = use_orchestrator(vector_store, **replies)
+    _, models = use_orchestrator(vector_store, route_classifier=track_saved_field, **replies)
 
-    chat(client, "Is my Minneriya field stressed?", user_id="farmer-001")
-    chat(client, "Hi", user_id="farmer-001")  # a new thread, same farmer
-    chat(client, "Hi", user_id="farmer-002")  # a new thread, another farmer
+    first = chat(client, "Is my Minneriya field stressed?", user_id="farmer-001")
+    same_thread = chat(client, "What about this week?", user_id="farmer-001", thread_id=first["thread_id"])
+    new_thread = chat(client, "Should I spray?", user_id="farmer-001")
 
-    same_farmer = models["orchestrator"].received[-2][0].text  # the system prompt of each call
-    other_farmer = models["orchestrator"].received[-1][0].text
-    assert f"This farmer's saved field is {MINNERIYA} (paddy)" in same_farmer
-    assert "This farmer's saved field" not in other_farmer
+    assert first["requirements"] == REQUIREMENTS
+    assert same_thread["thread_id"] == first["thread_id"]
+    assert same_thread["requirements"] == REQUIREMENTS
+    assert new_thread["thread_id"] != first["thread_id"]
+    assert new_thread["requirements"] is None
+    assert saved_field_ids == [None, REQUIREMENTS["field_id"], None]
+    assert "This farmer's saved field" not in models["orchestrator"].received[-1][0].text
 
 
 # The Advisory Agent

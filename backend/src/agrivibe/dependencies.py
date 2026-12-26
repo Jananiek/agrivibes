@@ -10,7 +10,6 @@ from fastapi import Request
 from langchain_pinecone import PineconeVectorStore
 from langfuse.langchain import CallbackHandler
 from langgraph.checkpoint.memory import InMemorySaver
-from langgraph.store.memory import InMemoryStore
 
 from agrivibe.agents.advisory import build_advisory_agent
 from agrivibe.agents.advisory.prompts import SYSTEM_PROMPT as ADVISORY_PROMPT
@@ -146,7 +145,7 @@ def build_chat_service(settings: Settings, fieldsat: FieldSat, market: MarketMCP
         if market is not None
         else None
     )
-    # Both live in process memory, so they reset when the app restarts.
+    # The thread checkpointer lives in process memory, so it resets when the app restarts.
     # In production they would be database-backed (Postgres, Redis).
     orchestrator = build_orchestrator(
         model,
@@ -157,7 +156,7 @@ def build_chat_service(settings: Settings, fieldsat: FieldSat, market: MarketMCP
         advisory_agent,
         market_agent,
         checkpointer=InMemorySaver(),
-        store=InMemoryStore(),
+        # store=InMemoryStore(),  # disabled so new threads start without a saved field
         guardrails=[*orchestrator_guardrails(
             settings,
             openai_moderation(settings.openai_api_key.get_secret_value(), settings.moderation_model)

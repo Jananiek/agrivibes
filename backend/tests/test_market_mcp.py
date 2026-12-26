@@ -2,7 +2,6 @@ import asyncio
 
 from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import InMemorySaver
-from langgraph.store.memory import InMemoryStore
 
 from agrivibe.agents.advisory import build_advisory_agent
 from agrivibe.agents.farm_context import build_farm_context_agent
@@ -75,7 +74,6 @@ def chat_with_market_failure(
         build_advisory_agent(ScriptedChatModel(replies=[])),
         market_agent,
         checkpointer=InMemorySaver(),
-        store=InMemoryStore(),
         route_classifier=no_route,
     )
     response = asyncio.run(
@@ -101,7 +99,6 @@ def test_price_question_when_market_mcp_is_off_reports_unavailable() -> None:
         build_advisory_agent(ScriptedChatModel(replies=[])),
         market_agent=None,
         checkpointer=InMemorySaver(),
-        store=InMemoryStore(),
         route_classifier=no_route,
     )
     response = asyncio.run(
@@ -396,7 +393,6 @@ def test_sell_or_wait_question_uses_market_weather_then_advisory() -> None:
         build_advisory_agent(advisory_model),
         market_agent,
         checkpointer=InMemorySaver(),
-        store=InMemoryStore(),
         route_classifier=no_route,
     )
 
