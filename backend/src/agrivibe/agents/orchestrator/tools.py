@@ -84,9 +84,6 @@ def save_requirements(
         timeframe: The period it is about, for example "this week". Use "now" if the farmer gave none.
     """
     requirements = Requirements(field_id=field_id, crop=crop, problem=problem, timeframe=timeframe)
-    # Long-term memory: the farmer's field is still known in their next conversation.
-    if runtime.store is not None:
-        runtime.store.put(("farmers", runtime.context.user_id), "farm", {"field_id": field_id, "crop": crop})
     return Command(
         update={
             "requirements": requirements,
