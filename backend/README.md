@@ -363,16 +363,18 @@ tools. This is LangChain's subagents pattern, also called a supervisor:
 <https://docs.langchain.com/oss/python/langchain/multi-agent/subagents>.
 
 - `tools.py`: each specialist wrapped as a tool: `ask_weather_agent`,
-  `ask_farm_context_agent` and `ask_knowledge_agent`. The docstring is what the orchestrator
-  reads when it chooses, so it says what the specialist does and when to use it. Inside, the
-  tool runs the specialist on the orchestrator's task and reads its structured answer
-  (`FieldReport` or `CitedAnswer`) into a finding with two parts: a `summary` to read and
-  the `data` it is based on. The orchestrator reads the summary followed
-  by the data as JSON, so it sees the exact numbers. FieldOracle's summary keeps the passage
-  ids in brackets. If a specialist raises, the finding is a short failure note with empty
-  data, so one broken specialist does not end the chat.
+`ask_farm_context_agent`, `ask_knowledge_agent`, `ask_advisory_agent` and
+`ask_market_agent`. `request_clarification` asks for one missing detail, while
+`save_requirements` stores the field and request before specialists run. The docstring is what the orchestrator
+reads when it chooses, so it says what the specialist does and when to use it. Inside, the
+tool runs the specialist on the orchestrator's task and reads its structured answer
+(`FieldReport` or `CitedAnswer`) into a finding with two parts: a `summary` to read and
+the `data` it is based on. The orchestrator reads the summary followed
+by the data as JSON, so it sees the exact numbers. FieldOracle's summary keeps the passage
+ids in brackets. If a specialist raises, the finding is a short failure note with empty
+data, so one broken specialist does not end the chat.
 - `prompts.py`: the routing rules from the architecture diagram. Specialists that do not
-  depend on each other are called in the same turn, and LangChain runs them in parallel.
+depend on each other are called in the same turn, and LangChain runs them in parallel.
 
   | Question | Specialists |
   |---|---|
@@ -381,8 +383,33 @@ tools. This is LangChain's subagents pattern, also called a supervisor:
   | Decision: "Should I spray this week?" | all three |
 
 - `agent.py`: `build_orchestrator` gives the orchestrator `list_fields`, to find the
-  farmer's field, plus the three specialist tools and a checkpointer. Like the specialists,
-  its prompt ends with FieldSat's instructions, which say how to find a field ID.
+farmer's field, plus the specialist tools, clarification and requirement tools, and a
+checkpointer. Before normal tool selection, `RequestRouter` classifies the latest request
+as a decision, field-state question or knowledge question. It records whether an exact
+field ID is known, whether the farmer gave a field name, and whether a decision purpose
+is known. The router then forces the next existing tool:
+
+  | Missing or known information | Forced tool |
+  |---|---|
+  | A field name but no exact field ID | `list_fields` |
+  | No field ID and no field name | `request_clarification` |
+  | An exact field ID, but a decision purpose is missing | `request_clarification` |
+  | Field and purpose are known | `save_requirements` |
+
+When something is missing, /chat returns status: "needs_clarification", if not it save the status as "answered".
+Knowledge questions bypass this routing step and use normal tool selection. If the
+classifier fails, the orchestrator also falls back to normal tool selection instead of
+blocking the chat. The router's forced tool choice is added to the model's system prompt,
+so the model cannot skip the required first step.
+
+`request_clarification` is `return_direct=True`: its answer goes straight to the farmer
+and the turn stops. The prompt asks for only one missing detail, asks for the field first
+when both field and purpose are missing, and preserves the earlier clarification across
+follow-up messages. The API marks such a turn as `needs_clarification` when
+`request_clarification` appears in `tools_called`.
+
+Like the specialists, the orchestrator's prompt ends with FieldSat's instructions, which
+say how to find a field ID.
 
 Only the orchestrator has a checkpointer, so only it remembers the conversation. Each
 specialist starts with an empty message list on every call and sees only the task it was

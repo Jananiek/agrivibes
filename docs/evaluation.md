@@ -1,4 +1,4 @@
-# Evaluation Report
+         # Evaluation Report
 
 ## Automated evaluation runner
 
@@ -58,9 +58,20 @@ Source: [`backend/evals/results/latest.json`](../backend/evals/results/latest.js
 
 ### Notes
 
+#### Situation 1
+
 - Unexpected behaviour: after the chat model upgrade from gpt-5.6 Luna to gpt-6 Luna, some answers and tool-routing variation caused evaluation runs to fail for ask frist feature..
 - Follow-up action: added classifier that classify requests based on `question type("decision", "field_state", "knowledge")`,`field_known`,`field_name_given`,`purpose_known`.
 - This constrain the first tool choice.
+
+#### Situation 2
+
+- Unexpected behaviour: Some test runs fails eventhough it was passed previouly. The root cause was trajectories over-specify the order of tool calls intended to run parallel. For example `decision-known-details-not-enough-satelite-data`failed only its trajectory check in run 1. It expected:
+ `save_requirements → ask_farm_context_agent → ask_weather_agent → ask_knowledge_agent → ask_advisory_agent`
+ The actual calls were:
+ `save_requirements → ask_weather_agent → ask_farm_context_agent → ask_knowledge_agent → ask_advisory_agent`
+
+ - Follow-up action: : Added a `must_call`  list to checked without order, and use it for independent specialists. Keep trajectory for calls whose order matters.
 
 ## Manual evaluation on the deployed system
 

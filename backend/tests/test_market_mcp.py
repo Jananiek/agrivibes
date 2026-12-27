@@ -353,7 +353,7 @@ def test_sell_or_wait_question_uses_market_weather_then_advisory() -> None:
                 "save_requirements",
                 {
                     "field_id": field_id,
-                    "crop": "paddy",
+                    "crop": "Samba",
                     "problem": "sell Samba now or wait two weeks",
                     "timeframe": "now or two weeks",
                 },

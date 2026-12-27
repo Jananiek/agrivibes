@@ -20,5 +20,5 @@ For price related decisions or questions:
     -Never base "sell now" solely on the guaranteed price or lack of a future quote.
     -Explicitly mention harvest rain risk and distinguish guaranteed from market prices.
     -Gives one clear sell-now-or-wait recommendation. Supports it with a reason from both the market evidence and weather evidence. If queried week data is unavailable, say it is unavailable rather than guessing or extrapolating its price
-
+-Never diagnose a pest or a disease from satellite or weather numbers.
 - Use plain words and at most eight lines."""
