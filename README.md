@@ -54,3 +54,9 @@ cd frontend && uv run pytest
 cd fieldsat && uv run pytest
 cd market-mcp && uv run pytest
 ```
+
+## Documentation
+
+- [Deployment guide](docs/deployment-guid.md) — AWS ECS setup, deployment, verification, and rollback.
+- [Evaluation report](docs/evaluation.md) — Automated and manual results, judge rubrics, traces, and evaluation limits.
+- [Extension design](docs/extension.md) — Ask-first routing and Market Specialist design, integration, alternatives, trade-offs, and limitation.

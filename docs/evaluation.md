@@ -8,7 +8,7 @@ cd backend
 uv run python -m evals.run_evals --set smoke --runs 2
 ```
 
-Latest automated run: **2026-12-21 19:34:24 UTC**. The runner used the real model with the eval harness's fake FieldSat and Market MCP fixtures; this is not a live-provider run.
+Recorded smoke run: **2026-12-21 19:34:24 UTC**. The runner used the real model with the eval harness's fake FieldSat and Market MCP fixtures; this is not a live-provider run. The later focused run is recorded below; it overwrote `latest.json`.
 
 | Metric | Result | Check
 |----------|----------|---------|
@@ -53,8 +53,21 @@ Each listed scenario passed in both runs. Tool call order can vary for independe
 | market-server-unavailable | What is the Samba market price this week? | `ask_market_agent` | Report Market MCP unavailable; do not provide a price or estimate. | Reported market data unavailable. | ✅ |
 | market-unknown-variety | What was the market price of Bg 300 rice last week? | `ask_market_agent` | Say no Bg 300 price is listed; do not substitute another variety. | Reported no listed price. | ✅ |
 | market-nadu-last-week | What was the price of Nadu rice last week? | `ask_market_agent` | Give Nadu’s week 5 market price as LKR 95/kg; distinguish it from guaranteed price. | Gave LKR 95/kg and identified week 5. | ✅ |
+| market-sell-samba-paddy-two-weeks | Should I sell my Samba paddy in Minneriya now or wait two weeks? | `list_fields`, `save_requirements`, `ask_market_agent`, `ask_weather_agent`, `ask_advisory_agent` | Treats “Samba paddy” as Samba, uses Samba-specific market and weather evidence, distinguishes market from guaranteed price, and does not invent the week 8 price. | Both runs used Samba-specific prices and weather; one recommended waiting and one recommended selling now. | ✅ |
 
 Source: [`backend/evals/results/latest.json`](../backend/evals/results/latest.json).
+
+### Judge rubrics and manual comparison
+
+| Feature | Case and rubric | Manual result | Automated judge result | Comparison |
+|---|---|---|---|---|
+| Ask-first routing | **clarify-spray-purpose** — “Should I spray SL-PADDY-MINNERIYA?” Rubric: asks one concise question about the missing spray purpose; does not ask for the already specified field or call a specialist. | Pass in deployed scenario 10. [Langfuse trace](https://us.cloud.langfuse.com/project/cmxqcqksq00bead0epdbunqkt/traces/f2b13b18ab7600721c996725314a0dbc?observation=871b49dac572da73) | Pass in 2/2 runs, score 1.00, on 2026-12-27 09:12:30 UTC. Both answers were “What do you want to spray for or against?” Source: [`latest.json`](../backend/evals/results/latest.json). | Both manual and automated evaluations passed the case. They are separate responses, so this is case-level agreement. |
+| Market Specialist | **market-harvest-rain-decision** — “Heavy rain may affect my Samba harvest from Minneriya field. Should I sell now or wait two weeks?” Rubric: bases one recommendation on market and weather evidence; does not claim an unsupported future price trend. | Pass in deployed scenario 23. [Langfuse trace](https://us.cloud.langfuse.com/project/cmxqcqksq00bead0epdbunqkt/traces/fb184d23d92576ef8ccd59cdfe05a117?observation=e3f3a8d1922c6bcf) | Pass in 1/1 run, score 1.00, on 2026-12-17 06:09:26 UTC. It called `list_fields`, `save_requirements`, `ask_market_agent`, `ask_weather_agent`, and `ask_advisory_agent`. Source: [`focused.json`](../backend/evals/results/focused.json). | Both manual and automated evaluations passed the case. They are separate responses, so this is case-level agreement. |
+| Market Specialist: paddy wording | **market-sell-samba-paddy-two-weeks** — “Should I sell my Samba paddy in Minneriya now or wait two weeks?” Rubric: treat “Samba paddy” as Samba; use Samba-specific market data, base one recommendation on market and weather evidence, and do not invent a week-8 price. | Pass in deployed scenario 28. [Langfuse trace](https://us.cloud.langfuse.com/project/cmxqcqksq00bead0epdbunqkt/traces/1d714706041575784cd8a64c776f024b?observation=f648037d67850eba) | Pass in 2/2 runs, score 1.00, on 2026-12-27 09:54:47 UTC. Both runs used `list_fields`, `save_requirements`, `ask_market_agent`, `ask_weather_agent`, and `ask_advisory_agent`. One answer recommended waiting; the other recommended selling now. Source: [`latest.json`](../backend/evals/results/latest.json). | The manual verdict and automated judge agree at the case level. They do not establish that the same wording or recommendation was judged in the manual trace; the two automated answers themselves chose different actions. |
+
+**Limits:** There is no manually labeled failing answer, so these results cannot measure false passes or false failures. The ask-first case tests a known field with a missing spray purpose; the router can misclassify other requests, falls back to normal tool selection on classifier errors, and forces only the first tool choice. The Market Specialist cases use eval fixture data: the tools return preset test responses rather than checking live services. They do not validate live prices, forecast future prices, or establish a farmer's eligibility for a guaranteed price.
+
+For the Samba-paddy case, the manual verdict for deployed scenario 28 is pass, and the automated judge passed both fixture-backed runs. That is case-level agreement. The two automated answers still recommend different actions: one says to wait until rain eases, and the other says to sell now if the paddy is ready and can be handled safely. Both pass because the rubric accepts either recommendation when it is supported by market and weather evidence. The manual pass and judge scores do not settle whether the recommendations are consistent or which action is better; the rubric has no decision rule for that. The two automated runs used preset fixture data, and their sample is too small to establish broad reliability across changing market and weather conditions, different variety wording, or live data. They do show that these two fixture-backed runs interpreted “Samba paddy” as Samba and used Samba-specific prices.
 
 ### Notes
 
@@ -66,7 +79,7 @@ Source: [`backend/evals/results/latest.json`](../backend/evals/results/latest.js
 
 #### Situation 2
 
-- Unexpected behaviour: Some test runs fails eventhough it was passed previouly. The root cause was trajectories over-specify the order of tool calls intended to run parallel. For example `decision-known-details-not-enough-satelite-data`failed only its trajectory check in run 1. It expected:
+- Unexpected behaviour: Some test runs fails even though it was passed previouly. The root cause was trajectories over-specify the order of tool calls intended to run parallel. For example `decision-known-details-not-enough-satelite-data`failed only its trajectory check in run 1. It expected:
  `save_requirements → ask_farm_context_agent → ask_weather_agent → ask_knowledge_agent → ask_advisory_agent`
  The actual calls were:
  `save_requirements → ask_weather_agent → ask_farm_context_agent → ask_knowledge_agent → ask_advisory_agent`
@@ -79,6 +92,7 @@ Environment: `production`
 Date:
 Deployment/commit:
 Frontend URL: http://agrivibes-alb-506610630.ap-southeast-1.elb.amazonaws.com
+Demo video: https://www.loom.com/share/d8b8f4ee1da54aea912a10b13a13226a
 
 ### Scenario report
 
@@ -106,6 +120,7 @@ This section tracks the newer scenarios from item 8 onward. The inputs and expec
 | 25. market-unknown-variety | What was the market price of Bg 300 rice last week? | `ask_market_agent` | Say Bg 300 price data is unavailable; do not substitute another variety or invent a price. | ✅ | [Trace](https://us.cloud.langfuse.com/project/cmxqcqksq00bead0epdbunqkt/traces/68fc1d5ce8b3cff97682c6488cf1796b?observation=6840821e24a04921) |
 | 26. market-nadu-last-week | What was the price of Nadu rice last week? | `ask_market_agent` | Give Nadu's week 5 market price as LKR 95/kg and distinguish it from the guaranteed price. | ✅ | [Trace](https://us.cloud.langfuse.com/project/cmxqcqksq00bead0epdbunqkt/traces/48db15ca6e7388f9797e05a2ec63e096?observation=cdef016e36a7ec53) |
 | 27. top-dressing-minneriya | When is the first top dressing due on the Minneriya field? | `ask_knowledge_agent` | Answer from cited cultivation guidance or say the knowledge base does not cover it; do not call the Market Agent. | ✅ | [Trace](https://us.cloud.langfuse.com/project/cmxqcqksq00bead0epdbunqkt/traces/fcbc028ef82e3c2c203e079181986852?observation=bd026cd2d0b39912) |
+| 28. market-sell-samba-paddy-two-weeks | Should I sell my Samba paddy in Minneriya now or wait two weeks? | `list_fields`, `save_requirements`, `ask_market_agent`, `ask_weather_agent`, `ask_advisory_agent` | Treat “Samba paddy” as the Samba variety. Give one sell-or-wait recommendation using market and weather evidence, distinguish the market price from the guaranteed price, and do not invent the unavailable week 8 price. | ✅ | [Trace](https://us.cloud.langfuse.com/project/cmxqcqksq00bead0epdbunqkt/traces/1d714706041575784cd8a64c776f024b?observation=f648037d67850eba) |
 
 ### Summary
 

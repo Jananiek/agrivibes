@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from evals.harness import Item
+from evals.harness import Item, deterministic_checks
 from evals.run_evals import Runner
 
 
@@ -45,9 +45,6 @@ def test_market_offline_eval_requires_offline_service() -> None:
 
     with pytest.raises(RuntimeError, match="requires a Market-MCP-offline eval service"):
         asyncio.run(runner.answer(item, "offline-test"))
-
-from evals.harness import Item, deterministic_checks
-
 
 def test_must_call_tools_passes_when_present_in_any_order() -> None:
     item = Item(
