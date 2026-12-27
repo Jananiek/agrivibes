@@ -6,14 +6,15 @@
 ```bash
 cd backend
 uv run python -m evals.run_evals --set smoke --runs 2
+uv run python -m evals.gate
 ```
 
 Recorded smoke run: **2026-12-21 19:34:24 UTC**. The runner used the real model with the eval harness's fake FieldSat and Market MCP fixtures; this is not a live-provider run. The later focused run is recorded below; it overwrote `latest.json`.
 
 | Metric | Result | Check
 |----------|----------|---------|
-| Items | 24 | Smoke set |
-| Runs | 2 | 48 item/run evaluations |
+| Items | 25 | Smoke set |
+| Runs | 2 | 50 item/run evaluations |
 | Overall score | 1.00 | Run scores: 1.00, 1.00 |
 | Baseline | 1.00 | Committed baseline |
 | Spread | 0.00 | No difference between run scores |
@@ -124,7 +125,7 @@ This section tracks the newer scenarios from item 8 onward. The inputs and expec
 
 ### Summary
 
-- Scenarios run: `20`
-- Passed: `20`
+- Scenarios run: `21`
+- Passed: `21`
 - Failed: `0`
 - Overall result: ✅ Pass / ❌ Fail
