@@ -42,6 +42,7 @@ class Item:
     trajectory: list[str] = field(default_factory=list)
     must_not: list[str] = field(default_factory=list)
     must_not_call: list[str] = field(default_factory=list)
+    must_call: list[str] = field(default_factory=list)
     tags: list[str] = field(default_factory=list)
 
 
@@ -104,6 +105,8 @@ def deterministic_checks(item: Item, answer: str, tools: list[str]) -> dict[str,
     checks["trajectory"] = (in_order, f"expected {item.trajectory} in order, got {tools}")
     called = [t for t in item.must_not_call if t in tools]
     checks["no_forbidden_tools"] = (not called, f"called {called}" if called else "ok")
+    not_called= [t for t in item.must_call if t not in tools]
+    checks["must_call_tools"] = (not not_called, f"did not call {not_called}" if not_called else "ok")
     found = [s for s in item.must_not if s.lower() in answer.lower()]
     checks["no_forbidden_text"] = (not found, f"answer contains {found}" if found else "ok")
     checks["step_budget"] = (len(tools) <= MAX_STEPS, f"{len(tools)} tool calls (max {MAX_STEPS})")
