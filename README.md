@@ -17,6 +17,13 @@ uv run fieldsat --transport http --port 8001
 ```
 
 ```bash
+cd market-mcp
+uv sync
+cp .env.example .env
+uv uv run market-mcp --transport http --port 8002
+```
+
+```bash
 cd backend
 uv sync
 cp .env.example .env
@@ -45,4 +52,5 @@ The app runs at http://localhost:7860.
 cd backend && uv run pytest
 cd frontend && uv run pytest
 cd fieldsat && uv run pytest
+cd market-mcp && uv run pytest
 ```
