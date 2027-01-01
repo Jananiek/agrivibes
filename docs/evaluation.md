@@ -93,7 +93,6 @@ Environment: `production`
 Date:
 Deployment/commit:
 Frontend URL: http://agrivibes-alb-506610630.ap-southeast-1.elb.amazonaws.com
-Demo video: https://www.loom.com/share/d8b8f4ee1da54aea912a10b13a13226a
 
 ### Scenario report
 
